@@ -34,7 +34,9 @@ function shiftDates(value, delta, now) {
 export function loadDb(now = Date.now()) {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    if (saved && saved.version === VERSION && Array.isArray(saved.orders) && saved.seededAt) {
+      if (saved && saved.version === VERSION && Array.isArray(saved.orders) && saved.seededAt) {
+      // drop sample tickets saved earlier in this browser; keep real ones (they have a database id)
+      saved.tickets = (saved.tickets || []).filter((t) => t.liveId || t.source === "live");
       const days = Math.floor((now - saved.seededAt) / DAY);
       if (days >= 1) {
         const { log, ...rest } = saved;

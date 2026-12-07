@@ -542,7 +542,7 @@ export function buildSeed(now = Date.now()) {
   sellers.forEach((s) => {
     if (s.status === "ACTIVE" && pr() < 0.35) s.lastActiveAt = iso(now - Math.floor(pr() * 12) * 6e4);
   });
-  const tickets = buildTickets(now, customers, sellers, delivery, orders);
+  const tickets = [];
   const categories = SEED_CATEGORIES.map((c, i) => ({ ...c, createdAt: iso(now - (700 - i * 40) * DAY) }));
   return {
     version: 1,
