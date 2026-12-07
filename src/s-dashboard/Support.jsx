@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { sendTicket } from "../api/index.js";
+import { sendTicket } from "../api/support.js";
 import GlassButton from "../components/GlassButton.jsx";
 
 export default function Support() {
