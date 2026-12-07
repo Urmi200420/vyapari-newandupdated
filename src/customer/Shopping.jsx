@@ -1,12 +1,23 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import Button from "../components/GlassButton.jsx";
-import { money, sellers } from "./data.js";
+import {
+  money,
+  products as fallbackProducts,
+  sellers as fallbackSellers,
+} from "./data.js";
 import { cartLines, totals, addItem } from "./store.js";
 import { Heading, Empty, Summary } from "./shared.jsx";
 import { AddressBook } from "./Account.jsx";
-export function Cart({ state, update, notify }) {
-  const items = cartLines(state.cart);
+
+export function Cart({
+  state,
+  update,
+  notify,
+  products = fallbackProducts,
+  sellers = fallbackSellers,
+}) {
+  const items = cartLines(state.cart, products);
   if (!items.length)
     return (
       <Empty title="Your cart is waiting">
@@ -21,14 +32,20 @@ export function Cart({ state, update, notify }) {
           {items.map((p) => (
             <div className="cu-line" key={p.id}>
               <Link to={`/customer/product/${p.id}`}>
-                <img src={p.image} alt={p.name} />
+                <img src={p.imageUrl || p.image} alt={p.name} />
               </Link>
               <div>
                 <Link to={`/customer/product/${p.id}`}>
                   <h3>{p.name}</h3>
                 </Link>
                 <p>{money(p.price)} each</p>
-                <small>Sold by {sellers.find(s => s.id === p.sellerId)?.name || "Vyapari seller"}</small>
+                <small>
+                  Sold by{" "}
+                  {p.sellerName ||
+                    sellers.find((s) => String(s.id) === String(p.sellerId))
+                      ?.name ||
+                    "Vyapari seller"}
+                </small>
                 <div className="cu-actions">
                   <Button
                     aria-label={`Decrease ${p.name}`}
@@ -50,7 +67,7 @@ export function Cart({ state, update, notify }) {
                   <Button
                     aria-label={`Increase ${p.name}`}
                     disabled={p.quantity >= p.stock}
-                    onClick={() => update((s) => addItem(s, p.id))}
+                    onClick={() => update((s) => addItem(s, p.id, 1, products))}
                   >
                     +
                   </Button>
@@ -82,10 +99,16 @@ export function Cart({ state, update, notify }) {
   );
 }
 
-export function Checkout({ state, update, notify, submit }) {
+export function Checkout({
+  state,
+  update,
+  notify,
+  submit,
+  products = fallbackProducts,
+}) {
   const [selected, select] = useState(state.addresses[0]?.id || "");
   const [review, setReview] = useState(false);
-  const items = cartLines(state.cart);
+  const items = cartLines(state.cart, products);
   useEffect(() => setReview(false), [state.cart, state.addresses, selected]);
   if (!items.length)
     return (

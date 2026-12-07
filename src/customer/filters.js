@@ -3,6 +3,7 @@ export function filterProducts(products, filters = {}) {
   const {
     query = "",
     category = "all",
+    seller = "all",
     min = "",
     max = "",
     sort = "featured",
@@ -39,8 +40,10 @@ export function filterProducts(products, filters = {}) {
   const search = query.trim().toLowerCase();
   const list = products.filter(
     (p) =>
-      p.name.toLowerCase().includes(search) &&
+      (p.name.toLowerCase().includes(search) ||
+        (p.sellerName || "").toLowerCase().includes(search)) &&
       (category === "all" || p.category === category) &&
+      (seller === "all" || String(p.sellerId) === String(seller)) &&
       (minimum === null || p.price >= minimum) &&
       (maximum === null || p.price <= maximum),
   );

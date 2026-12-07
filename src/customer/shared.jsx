@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import Button from "../components/GlassButton.jsx";
 import { categories, money } from "./data.js";
@@ -24,18 +25,37 @@ export function Empty({ title, children }) {
 }
 
 export function ProductImage({ p }) {
+  const [failed, setFailed] = useState(false);
+  const showReal = Boolean(p.imageUrl) && !failed;
   return (
     <div className="cu-photo">
-      <img
-        src={p.image}
-        alt={`${categories.find((c) => c.id === p.category)?.label} collection`}
-      />
-      <span aria-label={p.name}>{p.emoji}</span>
+      {showReal ? (
+        <img
+          className="cu-photo-real"
+          src={p.imageUrl}
+          alt={p.name}
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        <>
+          <img
+            src={p.image}
+            alt={`${categories.find((c) => c.id === p.category)?.label} collection`}
+          />
+          <span aria-label={p.name}>{p.emoji}</span>
+        </>
+      )}
     </div>
   );
 }
 
 export function ProductCard({ p, add }) {
+  const ratingText =
+    p.rating != null
+      ? `★ ${Number(p.rating).toFixed(1)} · ${p.reviews?.length || 0} reviews`
+      : p.sellerName
+        ? `Sold by ${p.sellerName}`
+        : "New listing";
   return (
     <article className="cu-product glass-panel">
       <Link to={`/customer/product/${p.id}`}>
@@ -43,12 +63,12 @@ export function ProductCard({ p, add }) {
         <div className="cu-product-copy">
           <small>{categories.find((c) => c.id === p.category)?.label}</small>
           <h3>{p.name}</h3>
-          <p>★ {p.rating.toFixed(1)} · 2 reviews</p>
+          <p>{ratingText}</p>
         </div>
       </Link>
       <div className="cu-product-bottom">
         <div>
-          <b>{money(p.price)}</b> <s>{money(p.mrp)}</s>
+          <b>{money(p.price)}</b> {p.mrp > p.price && <s>{money(p.mrp)}</s>}
           <small>{p.stock ? `${p.stock} available` : "Out of stock"}</small>
         </div>
         <Button

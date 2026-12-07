@@ -1,6 +1,7 @@
 // Seller products (Inventory page). With the real backend (VITE_REAL_AUTH=true) every call goes to the
 // logged-in seller's own catalog; otherwise it uses the demo data as before.
 import * as demo from "./index.js";
+import { notifyCatalogChanged } from "./catalog.js";
 
 const REAL = import.meta.env.VITE_REAL_AUTH === "true";
 
@@ -39,13 +40,24 @@ async function send(path, method, fields, file) {
 
 export const getItems = () => (REAL ? call("/api/seller/items") : demo.getItems());
 
-export const addItem = (fields, file) => (REAL ? send("/api/seller/items", "POST", fields, file) : demo.addItem(fields, file));
-
-export const updateItem = (id, changes, file) => {
-  if (!REAL) return demo.updateItem(id, changes, file);
-  return file
-    ? send(`/api/seller/items/${id}`, "PUT", changes, file)
-    : call(`/api/seller/items/${id}`, { method: "PATCH", body: JSON.stringify(changes) });
+export const addItem = async (fields, file) => {
+  const res = await (REAL ? send("/api/seller/items", "POST", fields, file) : demo.addItem(fields, file));
+  notifyCatalogChanged();
+  return res;
 };
 
-export const deleteItem = (id) => (REAL ? call(`/api/seller/items/${id}`, { method: "DELETE" }) : demo.deleteItem(id));
+export const updateItem = async (id, changes, file) => {
+  const res = await (!REAL
+    ? demo.updateItem(id, changes, file)
+    : file
+      ? send(`/api/seller/items/${id}`, "PUT", changes, file)
+      : call(`/api/seller/items/${id}`, { method: "PATCH", body: JSON.stringify(changes) }));
+  notifyCatalogChanged();
+  return res;
+};
+
+export const deleteItem = async (id) => {
+  const res = await (REAL ? call(`/api/seller/items/${id}`, { method: "DELETE" }) : demo.deleteItem(id));
+  notifyCatalogChanged();
+  return res;
+};

@@ -3,19 +3,57 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
 import Button from "../components/GlassButton.jsx";
+import {
+  extractSellers,
+  fetchPublicCatalog,
+  subscribeCatalogChanges,
+} from "../api/catalog.js";
 import { addItem, loadState, parseState, storageKey } from "./store.js";
 import "./customer.css";
+
 const CustomerContext = createContext(null);
+
 export function CustomerProvider({ children }) {
   const [state, setState] = useState(loadState);
   const current = useRef(state);
   const [storageError, setStorageError] = useState(false);
   const [toast, notify] = useState("");
   const [prompt, setPrompt] = useState(false);
+
+  const [products, setProducts] = useState([]);
+  const [catalogLoading, setCatalogLoading] = useState(true);
+  const [catalogError, setCatalogError] = useState("");
+  const catalogRef = useRef(products);
+  catalogRef.current = products;
+
+  const refreshCatalog = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setCatalogLoading(true);
+    try {
+      const list = await fetchPublicCatalog();
+      setProducts(list);
+      catalogRef.current = list;
+      setCatalogError("");
+    } catch (err) {
+      setCatalogError(err.message || "Could not load products.");
+    } finally {
+      setCatalogLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshCatalog();
+    return subscribeCatalogChanges(() => {
+      refreshCatalog({ silent: true });
+    });
+  }, [refreshCatalog]);
+
+  const sellers = useMemo(() => extractSellers(products), [products]);
+
   // Commit once outside React's state updater, including in StrictMode.
   const update = useCallback((change, options = {}) => {
     const next =
@@ -35,6 +73,7 @@ export function CustomerProvider({ children }) {
     setState(next);
     return next;
   }, []);
+
   useEffect(() => {
     const sync = (event) => {
       if (event.key !== storageKey || event.storageArea !== localStorage)
@@ -58,25 +97,31 @@ export function CustomerProvider({ children }) {
       window.removeEventListener("vyapari-customer-state", localSync);
     };
   }, []);
+
   useEffect(() => {
     if (!toast) return;
     const timer = setTimeout(() => notify(""), 4500);
     return () => clearTimeout(timer);
   }, [toast]);
-  const add = (id, amount = 1) => {
-    if (current.current.mode !== "registered") {
-      setPrompt(true);
-      return false;
-    }
-    try {
-      update((s) => addItem(s, id, amount));
-      notify("Added to your cart.");
-      return true;
-    } catch (error) {
-      notify(error.message);
-      return false;
-    }
-  };
+
+  const add = useCallback(
+    (id, amount = 1) => {
+      if (current.current.mode !== "registered") {
+        setPrompt(true);
+        return false;
+      }
+      try {
+        update((s) => addItem(s, id, amount, catalogRef.current));
+        notify("Added to your cart.");
+        return true;
+      } catch (error) {
+        notify(error.message);
+        return false;
+      }
+    },
+    [update],
+  );
+
   return (
     <CustomerContext.Provider
       value={{
@@ -86,6 +131,11 @@ export function CustomerProvider({ children }) {
         notify,
         storageError,
         requestDemo: () => setPrompt(true),
+        products,
+        sellers,
+        catalogLoading,
+        catalogError,
+        refreshCatalog,
       }}
     >
       {children}
@@ -110,12 +160,14 @@ export function CustomerProvider({ children }) {
     </CustomerContext.Provider>
   );
 }
+
 export function useCustomer() {
   const context = useContext(CustomerContext);
   if (!context)
     throw Error("Customer components must be inside CustomerProvider.");
   return context;
 }
+
 function DemoModal({ close, enter }) {
   const ref = useRef(null);
   useEffect(() => {
@@ -124,7 +176,14 @@ function DemoModal({ close, enter }) {
     return () => before?.focus();
   }, []);
   return (
-    <dialog ref={ref} className="cu-modal" onCancel={close}>
+    <dialog
+      ref={ref}
+      className="cu-modal"
+      onCancel={close}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") close();
+      }}
+    >
       <button
         className="cu-modal-close"
         aria-label="Close dialog"

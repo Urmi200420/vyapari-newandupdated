@@ -51,10 +51,10 @@ export function loadState() {
     return freshState();
   }
 }
-export function cartLines(cart) {
+export function cartLines(cart, catalog = products) {
   return cart
     .map((line) => ({
-      ...products.find((p) => p.id === line.id),
+      ...catalog.find((p) => p.id === line.id),
       quantity: line.quantity,
     }))
     .filter((p) => p.id && Number.isInteger(p.quantity) && p.quantity > 0);
@@ -67,10 +67,10 @@ export function totals(items) {
     total: subtotal + delivery(subtotal),
   };
 }
-export function addItem(state, id, amount = 1) {
+export function addItem(state, id, amount = 1, catalog = products) {
   if (state.mode !== "registered")
     throw Error("Please switch to Registered User demo mode to shop.");
-  const p = products.find((p) => p.id === id);
+  const p = catalog.find((p) => p.id === id);
   const current = state.cart.find((c) => c.id === id)?.quantity || 0;
   if (
     !p ||
@@ -88,10 +88,10 @@ export function addItem(state, id, amount = 1) {
       : [...state.cart, { id, quantity: amount }],
   };
 }
-export function placeOrder(state, addressId) {
+export function placeOrder(state, addressId, catalog = products) {
   if (state.mode !== "registered")
     throw Error("Registered demo mode is required.");
-  const items = cartLines(state.cart);
+  const items = cartLines(state.cart, catalog);
   const address = state.addresses.find((a) => a.id === addressId);
   if (!items.length || !address)
     throw Error("Add products and select a shipping address.");

@@ -1,11 +1,32 @@
 import { Link } from "react-router-dom";
 import Button from "../components/GlassButton.jsx";
-import { products, categories, money } from "./data.js";
+import { products as fallbackProducts, categories, money } from "./data.js";
 import { ProductCard } from "./shared.jsx";
-export function Overview({ state, add }) {
+
+function pickFeatured(items) {
+  const seen = new Set();
+  const picked = [];
+  for (const item of items) {
+    if (!seen.has(item.category)) {
+      seen.add(item.category);
+      picked.push(item);
+      if (picked.length === 4) return picked;
+    }
+  }
+  for (const item of items) {
+    if (!picked.some((p) => p.id === item.id)) {
+      picked.push(item);
+      if (picked.length === 4) break;
+    }
+  }
+  return picked;
+}
+
+export function Overview({ state, add, products = fallbackProducts, catalogLoading = false }) {
   const recent = state.viewed
     .map((id) => products.find((p) => p.id === id))
     .filter(Boolean);
+  const featured = pickFeatured(products);
   return (
     <>
       <section className="cu-welcome glass-panel">
@@ -112,13 +133,21 @@ export function Overview({ state, add }) {
         <h2>Picked for your everyday</h2>
         <Link to="/customer/shop">Browse all →</Link>
       </div>
-      <div className="cu-grid">
-        {[products[0], products[8], products[18], products[16]]
-          .filter(Boolean)
-          .map((p) => (
-          <ProductCard {...{ p, add }} key={p.id} />
-        ))}
-      </div>
+      {catalogLoading && featured.length === 0 ? (
+        <section className="cu-panel">
+          <p className="cu-muted">Loading seller products...</p>
+        </section>
+      ) : featured.length === 0 ? (
+        <section className="cu-panel">
+          <p className="cu-muted">No products listed by sellers yet.</p>
+        </section>
+      ) : (
+        <div className="cu-grid">
+          {featured.map((p) => (
+            <ProductCard {...{ p, add }} key={p.id} />
+          ))}
+        </div>
+      )}
     </>
   );
 }

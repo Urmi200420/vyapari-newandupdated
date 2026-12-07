@@ -1,15 +1,27 @@
 import { useState, useEffect } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import Button from "../components/GlassButton.jsx";
-import { products, categories, sellers, money } from "./data.js";
+import {
+  products as fallbackProducts,
+  categories,
+  sellers as fallbackSellers,
+  money,
+} from "./data.js";
 import { Heading, Empty, ProductCard, ProductImage } from "./shared.jsx";
 import { filterProducts } from "./filters.js";
-export function Shop({ add }) {
+
+export function Shop({
+  add,
+  products = fallbackProducts,
+  sellers = fallbackSellers,
+  catalogLoading = false,
+}) {
   const navigate = useNavigate();
   const location = useLocation();
   const initial = new URLSearchParams(location.search).get("category") || "all";
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState(initial);
+  const [seller, setSeller] = useState("all");
   const [min, setMin] = useState("");
   const [max, setMax] = useState("");
   const [sort, setSort] = useState("featured");
@@ -19,6 +31,7 @@ export function Shop({ add }) {
   const { list, errors, valid } = filterProducts(products, {
     query,
     category,
+    seller,
     min,
     max,
     sort,
@@ -35,7 +48,7 @@ export function Shop({ add }) {
           Search products
           <input
             type="search"
-            placeholder="What are you looking for?"
+            placeholder="Product or seller name"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
@@ -53,6 +66,19 @@ export function Shop({ add }) {
             ))}
           </select>
         </label>
+        {sellers.length > 0 && (
+          <label>
+            Seller
+            <select value={seller} onChange={(e) => setSeller(e.target.value)}>
+              <option value="all">All sellers ({sellers.length})</option>
+              {sellers.map((s) => (
+                <option key={s.id} value={String(s.id)}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label>
           Min price
           <input
@@ -95,6 +121,7 @@ export function Shop({ add }) {
           onClick={() => {
             setQuery("");
             setCategory("all");
+            setSeller("all");
             setMin("");
             setMax("");
             setSort("featured");
@@ -113,8 +140,9 @@ export function Shop({ add }) {
         </p>
       ) : (
         <p className="cu-muted" role="status" aria-live="polite">
-          {list.length} {list.length === 1 ? "product" : "products"} · Free
-          delivery from ₹999
+          {catalogLoading && products.length === 0
+            ? "Loading seller products..."
+            : `${list.length} ${list.length === 1 ? "product" : "products"} · Free delivery from ₹999`}
         </p>
       )}
       <div className="cu-grid">
@@ -122,26 +150,51 @@ export function Shop({ add }) {
           <ProductCard key={p.id} p={p} add={add} />
         ))}
       </div>
-      {valid && !list.length && (
-        <Empty title="No matches yet">
-          Try another search or reset your filters.
+      {valid && !catalogLoading && !list.length && (
+        <Empty title={products.length ? "No matches yet" : "No seller products yet"}>
+          {products.length
+            ? "Try another search or reset your filters."
+            : "Products published by sellers will appear here automatically."}
         </Empty>
       )}
     </>
   );
 }
 
-export function ProductDetails({ add, view }) {
+export function ProductDetails({
+  add,
+  view,
+  products = fallbackProducts,
+  sellers = fallbackSellers,
+  catalogLoading = false,
+}) {
   const { id } = useParams();
-  const p = products.find((p) => p.id === Number(id));
+  const p = products.find((p) => String(p.id) === String(id));
   const [quantity, setQuantity] = useState(1);
   const navigate = useNavigate();
   useEffect(() => {
     if (p) view(p.id);
     setQuantity(1);
-  }, [id]);
+  }, [id, p?.id]);
+  if (catalogLoading && !p) {
+    return (
+      <section className="cu-panel cu-empty">
+        <h2>Loading product...</h2>
+      </section>
+    );
+  }
   if (!p) return <Empty title="Product not found" />;
-  const seller = sellers.find((s) => s.id === p.sellerId);
+  const matchedSeller = sellers.find((s) => String(s.id) === String(p.sellerId));
+  const seller = {
+    name: p.sellerName || matchedSeller?.name || "Vyapari Seller",
+    location: p.sellerCity || matchedSeller?.location || "India",
+    rating: matchedSeller?.rating ?? 4.8,
+  };
+  const reviews = Array.isArray(p.reviews) ? p.reviews : [];
+  const specs = p.specifications || {
+    Seller: seller.name,
+    Category: categories.find((c) => c.id === p.category)?.label || p.category,
+  };
   return (
     <>
       <Link to="/customer/shop">← Back to shop</Link>
@@ -153,10 +206,11 @@ export function ProductDetails({ add, view }) {
           </Heading>
           <p>{p.description}</p>
           <h2>
-            {money(p.price)} <s>{money(p.mrp)}</s>
+            {money(p.price)} {p.mrp > p.price && <s>{money(p.mrp)}</s>}
           </h2>
           <p>
-            ★ {p.rating} · {p.reviews.length} customer reviews
+            {p.rating != null ? `★ ${Number(p.rating).toFixed(1)}` : "★ New"} ·{" "}
+            {reviews.length} customer {reviews.length === 1 ? "review" : "reviews"}
           </p>
           <p>{p.stock ? `In stock · ${p.stock} available` : "Out of stock"}</p>
           <label>
@@ -197,7 +251,7 @@ export function ProductDetails({ add, view }) {
         <section className="cu-panel">
           <h2>Product specifications</h2>
           <dl>
-            {Object.entries(p.specifications).map(([k, v]) => (
+            {Object.entries(specs).map(([k, v]) => (
               <div key={k}>
                 <dt>{k}</dt>
                 <dd>{v}</dd>
@@ -207,15 +261,19 @@ export function ProductDetails({ add, view }) {
         </section>
         <section className="cu-panel">
           <h2>Customer reviews</h2>
-          {p.reviews.map((r) => (
-            <article className="cu-review" key={r.name}>
-              <b>
-                {r.name} · {"★".repeat(r.rating)}
-              </b>
-              <time dateTime={r.date}>{r.date}</time>
-              <p>{r.comment}</p>
-            </article>
-          ))}
+          {reviews.length === 0 ? (
+            <p className="cu-muted">No customer reviews yet for this listing.</p>
+          ) : (
+            reviews.map((r) => (
+              <article className="cu-review" key={r.name}>
+                <b>
+                  {r.name} · {"★".repeat(r.rating)}
+                </b>
+                <time dateTime={r.date}>{r.date}</time>
+                <p>{r.comment}</p>
+              </article>
+            ))
+          )}
         </section>
       </div>
     </>

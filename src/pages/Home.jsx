@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import Sidebar from "../components/Sidebar.jsx";
 import GlassButton from "../components/GlassButton.jsx";
 import ProductCard from "../components/ProductCard.jsx";
-import { categories, products } from "../customer/data.js";
+import { categories } from "../customer/data.js";
 import { useCustomer } from "../customer/CustomerContext.jsx";
 import { scrollToElement } from "../smoothScroll.js";
 
@@ -23,9 +23,18 @@ const vibes = [
 
 
 export default function Home() {
-  const { state, storageError } = useCustomer();
+  const {
+    state,
+    storageError,
+    products,
+    sellers,
+    catalogLoading,
+    catalogError,
+    refreshCatalog,
+  } = useCustomer();
   const cartCount = state.mode === "registered" ? state.cart.reduce((sum, line) => sum + line.quantity, 0) : 0;
   const [active, setActive] = useState("all");
+  const [sellerFilter, setSellerFilter] = useState("all");
   const [query, setQuery] = useState("");
   const [menuOpen, setMenuOpen] = useState(false); // phone: sidebar sheet open
   const [collapsed, setCollapsed] = useState(false); // desktop: sidebar hidden with the ✕
@@ -53,14 +62,19 @@ export default function Home() {
     const c = { all: products.length };
     products.forEach((p) => (c[p.category] = (c[p.category] || 0) + 1));
     return c;
-  }, []);
+  }, [products]);
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     return products.filter(
-      (p) => (active === "all" || p.category === active) && (!q || p.name.toLowerCase().includes(q))
+      (p) =>
+        (active === "all" || p.category === active) &&
+        (sellerFilter === "all" || String(p.sellerId) === String(sellerFilter)) &&
+        (!q ||
+          p.name.toLowerCase().includes(q) ||
+          (p.sellerName || "").toLowerCase().includes(q))
     );
-  }, [active, query]);
+  }, [products, active, sellerFilter, query]);
 
   const activeLabel = categories.find((c) => c.id === active)?.label;
   const circleCats = categories.filter((c) => c.id !== "all");
@@ -108,7 +122,7 @@ export default function Home() {
           <input
             className="search"
             type="search"
-            placeholder="Search products, brands and more"
+            placeholder="Search products, sellers and more"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
@@ -147,7 +161,7 @@ export default function Home() {
             </div>
             <div className="hero-stats">
               <div>
-                <b>{products.length}+</b>
+                <b>{products.length}</b>
                 <span>Items</span>
               </div>
               <div>
@@ -155,8 +169,8 @@ export default function Home() {
                 <span>Categories</span>
               </div>
               <div>
-                <b>1</b>
-                <span>Marketplace</span>
+                <b>{sellers.length || 1}</b>
+                <span>{sellers.length === 1 ? "Seller" : "Sellers"}</span>
               </div>
             </div>
           </div>
@@ -231,11 +245,41 @@ export default function Home() {
               <em>Now showing</em>
               <strong>{activeLabel}</strong>
             </h2>
-            <span className="pill">{visible.length} items</span>
+            <div className="shop-controls">
+              {sellers.length > 0 && (
+                <select
+                  className="shop-seller-select"
+                  aria-label="Filter by seller"
+                  value={sellerFilter}
+                  onChange={(e) => setSellerFilter(e.target.value)}
+                >
+                  <option value="all">All sellers ({sellers.length})</option>
+                  {sellers.map((s) => (
+                    <option key={s.id} value={String(s.id)}>
+                      {s.name} ({s.itemCount})
+                    </option>
+                  ))}
+                </select>
+              )}
+              <span className="pill">{visible.length} items</span>
+            </div>
           </div>
 
-          {visible.length === 0 ? (
-            <p className="empty">Nothing matches your search yet.</p>
+          {catalogError && (
+            <div className="empty" role="alert">
+              <p>{catalogError}</p>
+              <GlassButton onClick={() => refreshCatalog()}>Retry</GlassButton>
+            </div>
+          )}
+
+          {!catalogError && catalogLoading && products.length === 0 ? (
+            <p className="empty">Loading products from sellers...</p>
+          ) : !catalogError && visible.length === 0 ? (
+            <p className="empty">
+              {products.length === 0
+                ? "No products listed by sellers yet. Publish an item in the seller dashboard to see it here."
+                : "Nothing matches your search yet."}
+            </p>
           ) : (
             <div className="grid">
               {visible.map((p) => (

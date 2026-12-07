@@ -72,7 +72,7 @@ export function OrderDetails({ state, success = false }) {
           <h2>Purchased products</h2>
           {o.items.map((p) => (
             <div className="cu-line" key={p.id}>
-              <img src={p.image} alt={p.name} />
+              <img src={p.imageUrl || p.image} alt={p.name} />
               <div>
                 <h3>{p.name}</h3>
                 <p>

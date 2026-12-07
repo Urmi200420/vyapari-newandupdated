@@ -206,6 +206,10 @@
   position: absolute;
   opacity: 0.48;
 }
+.cu-photo img.cu-photo-real {
+  opacity: 1;
+  z-index: 2;
+}
 .cu-photo:after {
   content: "";
   position: absolute;

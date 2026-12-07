@@ -2,6 +2,8 @@ package com.vyapari.catalog;
 
 import com.vyapari.auth.ApiException;
 import com.vyapari.user.Role;
+import com.vyapari.user.SellerProfile;
+import com.vyapari.user.SellerProfileRepository;
 import com.vyapari.user.User;
 import com.vyapari.user.UserRepository;
 import org.springframework.beans.factory.annotation.Value;
@@ -13,9 +15,13 @@ import org.springframework.web.multipart.MultipartFile;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * All product rules in one place. Every method starts from the logged-in seller
@@ -31,15 +37,76 @@ public class ItemService {
 
     private final ItemRepository items;
     private final UserRepository users;
+    private final SellerProfileRepository profiles;
     private final ImageStorage images;
     private final int maxItems;
 
-    public ItemService(ItemRepository items, UserRepository users, ImageStorage images,
+    public ItemService(ItemRepository items, UserRepository users, SellerProfileRepository profiles, ImageStorage images,
                        @Value("${vyapari.seller.max-items:2000}") int maxItems) {
         this.items = items;
         this.users = users;
+        this.profiles = profiles;
         this.images = images;
         this.maxItems = maxItems;
+    }
+
+    @Transactional(readOnly = true)
+    public List<PublicItemDto> listPublic(String category, String query, Long sellerId) {
+        String cat = category == null ? "" : category.trim().toLowerCase(Locale.ROOT);
+        String q = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
+        List<Item> catalog = items.findPublicCatalog();
+        Map<Long, SellerProfile> bySeller = profilesBySeller(catalog);
+
+        return catalog.stream()
+                .filter(i -> cat.isEmpty() || "all".equals(cat) || i.getCategory().equalsIgnoreCase(cat))
+                .filter(i -> sellerId == null || i.getSeller().getId().equals(sellerId))
+                .map(i -> toPublicDto(i, bySeller.get(i.getSeller().getId())))
+                .filter(dto -> q.isEmpty()
+                        || dto.name().toLowerCase(Locale.ROOT).contains(q)
+                        || dto.sellerName().toLowerCase(Locale.ROOT).contains(q))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public PublicItemDto getPublic(Long id) {
+        Item item = items.findPublicById(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Product not found."));
+        SellerProfile profile = profiles.findByUserId(item.getSeller().getId()).orElse(null);
+        return toPublicDto(item, profile);
+    }
+
+    @Transactional(readOnly = true)
+    public List<PublicSellerDto> listPublicSellers() {
+        List<Item> catalog = items.findPublicCatalog();
+        Map<Long, SellerProfile> bySeller = profilesBySeller(catalog);
+        Map<Long, PublicSellerDto> grouped = new LinkedHashMap<>();
+        for (Item i : catalog) {
+            User s = i.getSeller();
+            SellerProfile p = bySeller.get(s.getId());
+            String shop = p != null && p.getShopName() != null && !p.getShopName().isBlank()
+                    ? p.getShopName()
+                    : s.getName();
+            String city = p != null && p.getCity() != null ? p.getCity() : "";
+            grouped.compute(s.getId(), (k, existing) -> existing == null
+                    ? new PublicSellerDto(s.getId(), shop, city, 1)
+                    : new PublicSellerDto(s.getId(), existing.name(), existing.city(), existing.itemCount() + 1));
+        }
+        return List.copyOf(grouped.values());
+    }
+
+    private Map<Long, SellerProfile> profilesBySeller(List<Item> catalog) {
+        Set<Long> sellerIds = catalog.stream().map(i -> i.getSeller().getId()).collect(Collectors.toSet());
+        if (sellerIds.isEmpty()) return Map.of();
+        return profiles.findByUserIdIn(sellerIds).stream()
+                .collect(Collectors.toMap(p -> p.getUser().getId(), Function.identity(), (a, b) -> a));
+    }
+
+    private static PublicItemDto toPublicDto(Item item, SellerProfile profile) {
+        String shopName = profile != null && profile.getShopName() != null && !profile.getShopName().isBlank()
+                ? profile.getShopName()
+                : item.getSeller().getName();
+        String city = profile != null && profile.getCity() != null ? profile.getCity() : "";
+        return PublicItemDto.of(item, shopName, city);
     }
 
     @Transactional(readOnly = true)
