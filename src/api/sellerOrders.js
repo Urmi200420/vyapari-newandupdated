@@ -25,3 +25,6 @@ export const updateOrderStatus = (id, status, reason = "") =>
   REAL
     ? call(`/api/seller/orders/${id}/status`, { method: "PATCH", body: JSON.stringify({ status, reason }) })
     : demo.updateOrderStatus(id, status, reason);
+
+// Overview numbers (days = 7, 30 ... or 0 for all time), worked out by the backend from this seller's orders
+export const getStats = (days = 30) => (REAL ? call(`/api/seller/stats?days=${days}`) : demo.getStats(days));

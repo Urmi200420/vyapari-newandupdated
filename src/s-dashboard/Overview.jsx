@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { getStats, getItems } from "../api";
+import { getStats } from "../api/sellerOrders.js";
+import { getItems } from "../api/sellerItems.js";
 import { categories, formatPrice } from "../data.js";
 import GlassButton from "../components/GlassButton.jsx";
 import { LineChart, ColumnChart, HBars, SalesGraph } from "./charts.jsx";
