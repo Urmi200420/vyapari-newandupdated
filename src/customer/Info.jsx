@@ -8,7 +8,7 @@ export function Info({ page, notify }) {
     ],
     policies: [
       "Customer policies",
-      "Demo orders do not create real purchases. Cash on Delivery is the only payment method. Delivery costs ₹49 below ₹999 and is free from ₹999. In this sample policy, customers may request returns within 7 days for eligible unused products; fresh produce and opened personal-care products are excluded. Contact the seller about damaged or incorrect items. Your demo profile, addresses, cart and orders stay in this browser until its site data is cleared.",
+      " Cash on Delivery is the only payment method. Delivery costs ₹49 below ₹999 and is free from ₹999. In this sample policy, customers may request returns within 7 days for eligible unused products; fresh produce and opened personal-care products are excluded. Contact the seller about damaged or incorrect items. Your demo profile, addresses, cart and orders stay in this browser until its site data is cleared.",
     ],
   };
   return (
@@ -78,7 +78,7 @@ export function Info({ page, notify }) {
               <textarea required name="message" minLength="10" rows="5" />
             </label>
             <Button type="submit" variant="solid">
-              Submit demo message
+              Submit  message
             </Button>
           </form>
         )}

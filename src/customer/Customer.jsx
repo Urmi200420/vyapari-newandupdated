@@ -146,7 +146,7 @@ export default function Customer() {
           ))}
         </nav>
         <div className="cu-side-foot">
-          <p className="cu-muted">Live seller catalog · Demo checkout</p>
+          <p className="cu-muted">Live seller catalog · checkout</p>
           <Button to="/">Back to homepage</Button>
           {registered && (
             <Button
