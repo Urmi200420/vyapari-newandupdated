@@ -14,6 +14,7 @@ import {
   subscribeCatalogChanges,
 } from "../api/catalog.js";
 import { addItem, loadState, parseState, storageKey } from "./store.js";
+import { REAL as REAL_ORDERS, fetchMyOrders, applyServerOrders } from "../api/orders.js";
 import "./customer.css";
 
 const CustomerContext = createContext(null);
@@ -97,6 +98,30 @@ export function CustomerProvider({ children }) {
       window.removeEventListener("vyapari-customer-state", localSync);
     };
   }, []);
+
+  // real backend: bring the seller's progress on each order into "My orders"
+  useEffect(() => {
+    if (!REAL_ORDERS) return;
+    let stop = false;
+    const sync = async () => {
+      try {
+        const list = await fetchMyOrders();
+        if (stop) return;
+        const next = applyServerOrders(current.current, list);
+        if (next !== current.current) update(next);
+      } catch {
+        /* not logged in as a customer, or the server is off: keep what we have */
+      }
+    };
+    sync();
+    const timer = setInterval(sync, 30000);
+    window.addEventListener("focus", sync);
+    return () => {
+      stop = true;
+      clearInterval(timer);
+      window.removeEventListener("focus", sync);
+    };
+  }, [update]);
 
   useEffect(() => {
     if (!toast) return;

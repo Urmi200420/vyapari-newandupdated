@@ -52,7 +52,7 @@ export function OrderDetails({ state, success = false }) {
         <h2>{o.id}</h2>
         <p>
           {new Date(o.date).toLocaleString("en-IN")} ·{" "}
-          {o.demo ? "Sample order" : "Demo purchase"}
+          {o.demo ? "Sample order" : o.serverRef ? "Cash on Delivery" : "Demo purchase"}
         </p>
         <ol className="cu-timeline">
           {stages.map((s, i) => (
@@ -62,10 +62,21 @@ export function OrderDetails({ state, success = false }) {
             </li>
           ))}
         </ol>
-        <p>
-          Demonstration timeline: statuses are illustrative and do not update
-          from a delivery service.
-        </p>
+        {o.serverRef ? (
+          <>
+            {(o.sellers || []).map((x, i) => (
+              <p key={i}>
+                {x.name}: {x.status === "REJECTED" ? `Cancelled by the seller${x.reason ? " (" + x.reason + ")" : ""}` : x.status.replaceAll("_", " ").toLowerCase()}
+              </p>
+            ))}
+            <p>This timeline follows what your seller does with the order.</p>
+          </>
+        ) : (
+          <p>
+            Demonstration timeline: statuses are illustrative and do not update
+            from a delivery service.
+          </p>
+        )}
       </section>
       <div className="cu-split">
         <section className="cu-panel">

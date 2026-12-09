@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { getOrders } from "../api";
+import { getOrders } from "../api/sellerOrders.js";
 import { formatPrice } from "../data.js";
 import GlassButton from "../components/GlassButton.jsx";
 import Invoice from "./Invoice.jsx";

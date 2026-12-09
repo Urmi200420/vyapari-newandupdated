@@ -11,6 +11,8 @@ import Button from "../components/GlassButton.jsx";
 import { categories } from "./data.js";
 import { placeOrder, BYPASS_LOGIN } from "./store.js";
 import { useCustomer } from "./CustomerContext.jsx";
+import { REAL as REAL_ORDERS, placeOrderOnServer } from "../api/orders.js";
+import { notifyCatalogChanged } from "../api/catalog.js";
 import { Heading, Empty } from "./shared.jsx";
 import { Shop, ProductDetails } from "./Catalog.jsx";
 import { Cart, Checkout } from "./Shopping.jsx";
@@ -68,17 +70,36 @@ export default function Customer() {
       viewed: [id, ...s.viewed.filter((i) => i !== id)].slice(0, 8),
     }));
 
-  const submit = (addressId) => {
+  const submit = async (addressId) => {
     if (lock.current) return;
     try {
       lock.current = true;
-      const result = placeOrder(state, addressId, products);
-      update(result.state);
-      navigate(`/customer/success/${result.order.id}`, { replace: true });
-      notify("Your demo order has been placed.");
+      const result = placeOrder(state, addressId, products); // checks the cart and address first
+      let order = result.order;
+      if (REAL_ORDERS) {
+        // real backend: the seller gets the order and the stock goes down
+        const address = state.addresses.find((a) => a.id === addressId);
+        const server = await placeOrderOnServer(address, order.items);
+        order = {
+          ...order,
+          id: server.ref,
+          serverRef: server.ref,
+          subtotal: server.subtotal,
+          delivery: server.delivery,
+          total: server.total,
+        };
+        update((s) => ({ ...s, cart: [], orders: [order, ...s.orders] }));
+        refreshCatalog({ silent: true });
+        notifyCatalogChanged();
+      } else {
+        update(result.state);
+      }
+      navigate(`/customer/success/${order.id}`, { replace: true });
+      notify(REAL_ORDERS ? "Your order has been placed." : "Your demo order has been placed.");
     } catch (e) {
       lock.current = false;
       notify(e.message);
+      if (REAL_ORDERS) refreshCatalog({ silent: true });
     }
   };
 

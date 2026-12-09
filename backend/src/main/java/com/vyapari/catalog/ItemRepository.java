@@ -1,6 +1,8 @@
 package com.vyapari.catalog;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -36,4 +38,17 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
               and s.status = com.vyapari.user.UserStatus.ACTIVE
             """)
     Optional<Item> findPublicById(@Param("id") Long id);
+
+    /** Same as findPublicById, but locks the row until the checkout finishes, so two buyers cannot both take the last piece. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select i from Item i
+            join i.seller s
+            where i.id = :id
+              and i.deletedAt is null
+              and i.active = true
+              and s.deletedAt is null
+              and s.status = com.vyapari.user.UserStatus.ACTIVE
+            """)
+    Optional<Item> lockPublicById(@Param("id") Long id);
 }

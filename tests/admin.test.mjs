@@ -79,6 +79,10 @@ test("approving a refund changes payment status and refund totals", () => {
 
 test("tickets, catalogue and admins", () => {
   let db = fresh();
+  // the admin panel no longer ships sample tickets, so raise one first
+  db = A.importExternalTickets(db, [
+    { extId: "seller:t1", userType: "seller", raisedBy: "Test Seller", subject: "Payout", description: "Where is it?", topic: "Contact admin", orderId: "", priority: "MEDIUM", status: "OPEN", createdAt: new Date().toISOString() },
+  ]);
   const t = db.tickets.find((x) => x.status === "OPEN");
   db = A.updateTicket(db, t.id, { status: "RESOLVED" }, "Fixed").db;
   const t2 = db.tickets.find((x) => x.id === t.id);
