@@ -33,7 +33,7 @@
 
 // Same VITE_USE_MOCK flag used by the rest of the app (api/index.js).
 // Demo data (localStorage) is used unless .env says VITE_USE_MOCK=false.
-const USE_MOCK = import.meta.env.VITE_USE_MOCK !== "false";
+const USE_MOCK = import.meta.env?.VITE_USE_MOCK !== "false";
 
 const KEY  = "vyapari_tickets_v1";
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -55,6 +55,7 @@ export const STATUS_LABEL = {
   OPEN:        "Open",
   IN_PROGRESS: "In progress",
   RESOLVED:    "Resolved",
+  CLOSED:      "Closed",
 };
 
 /* ── Mock (browser only) ───────────────────────────────────────────────────── */
@@ -138,9 +139,87 @@ const http = {
   updateTicket: (id, ch)  => request(`/api/admin/tickets/${id}`, { method: "PATCH", body: JSON.stringify(ch) }),
 };
 
+/* ── Real backend, logged-in users (VITE_REAL_AUTH=true) ───────────────────── */
+// POST /api/tickets { subject, message }, GET /api/tickets, GET /api/tickets/{id}.
+// The backend knows who is logged in, so customer and delivery tickets both use these. The admin panel reads
+// them from /api/admin/tickets (see api/liveTickets.js). The order number and URGENT flag ride along as the
+// first lines of the message and are split off again here and in the admin panel.
+const REAL = import.meta.env?.VITE_REAL_AUTH === "true";
+
+const refOf = (id) => "TKT-" + (1000 + id);
+
+function packMessage({ orderId, priority, message }) {
+  const head = [];
+  if (orderId) head.push("Order: " + orderId);
+  if (priority === "URGENT") head.push("[URGENT]");
+  return (head.length ? head.join("\n") + "\n\n" : "") + message;
+}
+
+export function unpackMessage(text = "") {
+  let rest = text;
+  let orderId = "";
+  let priority = "NORMAL";
+  const m = rest.match(/^Order: (.*)\n/);
+  if (m) {
+    orderId = m[1].trim();
+    rest = rest.slice(m[0].length);
+  }
+  if (rest.startsWith("[URGENT]\n")) {
+    priority = "URGENT";
+    rest = rest.slice(9);
+  }
+  return { orderId, priority, message: rest.replace(/^\n+/, "") };
+}
+
+function fromServer(t, reply) {
+  const u = unpackMessage(t.message);
+  return {
+    id: t.id,
+    ref: refOf(t.id),
+    category: t.subject,
+    priority: u.priority,
+    orderId: u.orderId,
+    subject: t.subject,
+    message: u.message,
+    status: t.status,
+    adminReply: reply?.message || "",
+    source: t.role,
+    raisedBy: t.raisedBy?.name || "",
+    createdAt: t.createdAt,
+    updatedAt: reply?.createdAt || t.updatedAt,
+  };
+}
+
+const liveHttp = {
+  async raiseTicket(payload) {
+    const subject = (payload.subject || payload.category || "").trim().slice(0, 120);
+    const t = await request("/api/tickets", {
+      method: "POST",
+      body: JSON.stringify({ subject, message: packMessage(payload) }),
+    });
+    return fromServer(t);
+  },
+
+  async getMyTickets() {
+    const list = await request("/api/tickets");
+    // the list has no replies, so open the ones the admin has touched to show the answer
+    const touched = list.filter((t) => t.status !== "OPEN").slice(0, 20);
+    const details = await Promise.all(touched.map((t) => request("/api/tickets/" + t.id).catch(() => null)));
+    const lastReply = new Map();
+    details.forEach((d) => {
+      const r = d && (d.replies || []).filter((x) => x.fromAdmin).at(-1);
+      if (r) lastReply.set(d.id, r);
+    });
+    return list.map((t) => fromServer(t, lastReply.get(t.id)));
+  },
+
+  async getAllTickets() { return []; },
+  async updateTicket() { throw new Error("Use the admin panel to answer tickets."); },
+};
+
 /* ── Exports ───────────────────────────────────────────────────────────────── */
 
-const impl = USE_MOCK ? mock : http;
+const impl = REAL ? liveHttp : USE_MOCK ? mock : http;
 
 // .bind(impl) keeps `this` correct if mock methods ever reference it
 export const raiseTicket  = impl.raiseTicket .bind(impl); // ({category,priority,orderId,subject,message}, name?, source?) → Ticket
