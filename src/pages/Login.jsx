@@ -4,6 +4,7 @@ import GlassButton from "../components/GlassButton.jsx";
 import { login, register, homeFor, verifyLoginOtp } from "../api/auth.js";
 import OtpStep from "../components/OtpStep.jsx";
 import ForgotPassword from "../components/ForgotPassword.jsx";
+import { safeNext } from "../api/session.js";
 
 // Special doors, opened from the sidebar:  /login?role=seller   /login?role=delivery   /login?role=admin
 // canSignup: seller and delivery partners can apply here, admin accounts cannot
@@ -31,6 +32,8 @@ const DOORS = {
 export default function Login() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
+  const next = safeNext(params.get("next"));
+  const goAfterLogin = (user) => navigate(user.role === "customer" && next ? next : homeFor(user.role), { replace: true });
 
   // "admin", "delivery", "seller", or null for the normal customer login.
   // (join=delivery is the older link style and still works)
@@ -89,7 +92,7 @@ export default function Login() {
         setOtp(user);
         return;
       }
-      navigate(homeFor(user.role));
+      goAfterLogin(user);
     } catch (err) {
       setError(err.message || "Could not reach the server");
     } finally {
@@ -136,7 +139,7 @@ export default function Login() {
             message={otp.message}
             onVerify={async (code) => {
               const user = await verifyLoginOtp({ email: otp.email, code, ...(doorRole ? { role: doorRole } : {}) });
-              navigate(homeFor(user.role));
+              goAfterLogin(user);
             }}
             onResend={() => login({ email, password, ...(doorRole ? { role: doorRole } : {}) })}
             onBack={() => {

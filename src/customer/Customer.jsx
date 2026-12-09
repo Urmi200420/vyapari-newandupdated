@@ -9,7 +9,8 @@ import {
 } from "react-router-dom";
 import Button from "../components/GlassButton.jsx";
 import { categories } from "./data.js";
-import { placeOrder, BYPASS_LOGIN } from "./store.js";
+import { placeOrder } from "./store.js";
+import { logout } from "../api/auth.js";
 import { useCustomer } from "./CustomerContext.jsx";
 import { REAL as REAL_ORDERS, placeOrderOnServer } from "../api/orders.js";
 import { notifyCatalogChanged } from "../api/catalog.js";
@@ -21,6 +22,7 @@ import { OrderList, OrderDetails } from "./Orders.jsx";
 import { Overview } from "./Overview.jsx";
 import { Info } from "./Info.jsx";
 import Support from "./Support.jsx";
+import { Reviews } from "./Reviews.jsx";
 import "./customer.css";
 
 const paths = [
@@ -30,6 +32,7 @@ const paths = [
   ["cart", "Cart"],
   ["orders", "My Orders"],
   ["history", "Order History"],
+  ["reviews", "My Reviews"],
   ["profile", "Profile"],
   ["help", "Help & Support"],
   ["about", "About Us"],
@@ -109,12 +112,9 @@ export default function Customer() {
     ) : (
       <section className="cu-panel cu-empty">
         <h2>Your customer space awaits.</h2>
-        <p>
-          Switch to Registered User demo mode to access shopping and account
-          features.
-        </p>
+        <p>Please log in to use your cart, orders and account.</p>
         <Button variant="solid" onClick={requestDemo}>
-          Login / Signup demo
+          Log in / Sign up
         </Button>
       </section>
     );
@@ -148,12 +148,12 @@ export default function Customer() {
         <div className="cu-side-foot">
           <p className="cu-muted">Live seller catalog · Demo checkout</p>
           <Button to="/">Back to homepage</Button>
-          {registered && !BYPASS_LOGIN && (
+          {registered && (
             <Button
-              onClick={() => {
-                update((s) => ({ ...s, mode: "guest" }));
-                navigate("/customer");
-                notify("Switched to Guest mode.");
+              onClick={async () => {
+                await logout();
+                notify("You have been logged out.");
+                navigate("/", { replace: true });
               }}
             >
               Logout
@@ -178,21 +178,6 @@ export default function Customer() {
             ☰
           </button>
           <span>Customer {registered ? "dashboard" : "store"}</span>
-          {!BYPASS_LOGIN && (
-            <label className="cu-mode">
-              Demo mode
-              <select
-                aria-label="Demo mode"
-                value={state.mode}
-                onChange={(e) =>
-                  update((s) => ({ ...s, mode: e.target.value }))
-                }
-              >
-                <option value="guest">Guest</option>
-                <option value="registered">Registered User</option>
-              </select>
-            </label>
-          )}
           <Link
             to="/customer/cart"
             className="btn glass"
@@ -328,6 +313,7 @@ export default function Customer() {
               <Profile state={state} update={update} notify={notify} />,
             )}
           />
+          <Route path="reviews" element={guard(<Reviews />)} />
           <Route path="help" element={<Support state={state} notify={notify} />} />
           {["about", "contact", "faq", "policies"].map((page) => (
             <Route

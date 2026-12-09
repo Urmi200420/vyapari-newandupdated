@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Navigate } from "react-router-dom";
+import { Navigate, useLocation } from "react-router-dom";
+import { storedRole } from "../api/session.js";
 
 // Wrap a dashboard so only the right, logged-in, approved person can open it.
 //   <RequireRole role="seller" to="/seller"><SellerDashboard /></RequireRole>
@@ -8,8 +9,12 @@ import { Navigate } from "react-router-dom";
 // In demo mode (VITE_REAL_AUTH is not "true") it lets everyone through, like before.
 const REAL = import.meta.env.VITE_REAL_AUTH === "true";
 
-export default function RequireRole({ role, to = "/login", children }) {
-  const [state, setState] = useState(REAL ? "checking" : "ok");
+// strict: also in demo mode, require a real login (used for the customer area).
+// returnTo: after logging in, come back to the page that was asked for.
+export default function RequireRole({ role, to = "/login", strict = false, returnTo = false, children }) {
+  const here = useLocation();
+  const demoAllowed = !strict || storedRole() === role;
+  const [state, setState] = useState(REAL ? "checking" : demoAllowed ? "ok" : "no");
 
   useEffect(() => {
     if (!REAL) return;
@@ -39,6 +44,9 @@ export default function RequireRole({ role, to = "/login", children }) {
   }, [role]);
 
   if (state === "checking") return <p style={{ padding: "2rem", textAlign: "center" }}>Checking your login…</p>;
-  if (state === "no") return <Navigate to={to} replace />;
+  if (state === "no" || (!REAL && !demoAllowed)) {
+    const back = returnTo ? (to.includes("?") ? "&" : "?") + "next=" + encodeURIComponent(here.pathname + here.search) : "";
+    return <Navigate to={to + back} replace />;
+  }
   return children;
 }

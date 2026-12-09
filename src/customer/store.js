@@ -8,15 +8,16 @@ import {
 export const newId = () =>
   globalThis.crypto?.randomUUID?.() ||
   `${Date.now().toString(36)}-${Array.from(globalThis.crypto?.getRandomValues?.(new Uint32Array(2)) || [Math.random() * 1e9, Math.random() * 1e9], (n) => Math.floor(n).toString(36)).join("")}`;
-// Set to false later to bring the Guest / Login demo back.
-export const BYPASS_LOGIN = true;
+// "mode" is not a login: CustomerProvider overwrites it from the real login session
+// (see api/session.js) on load, on every page change and on every save.
 export const storageKey = "vyapari_customer_v1";
 export const freshState = () => ({
-  mode: BYPASS_LOGIN ? "registered" : "guest",
+  mode: "registered",
   profile: { ...initialProfile },
   addresses: [{ ...initialAddress }],
   customerId: "vyapari-demo-customer",
   complaints: [],
+  reviews: [],
   notifications: [],
   cart: [],
   orders: seedOrders,
@@ -35,9 +36,9 @@ export function parseState(raw) {
     ) {
       return {
         ...saved,
-        mode: BYPASS_LOGIN ? "registered" : saved.mode,
         customerId: saved.customerId || "vyapari-demo-customer",
         complaints: Array.isArray(saved.complaints) ? saved.complaints : [],
+        reviews: Array.isArray(saved.reviews) ? saved.reviews : [],
         notifications: Array.isArray(saved.notifications) ? saved.notifications : [],
       };
     }
@@ -68,8 +69,6 @@ export function totals(items) {
   };
 }
 export function addItem(state, id, amount = 1, catalog = products) {
-  if (state.mode !== "registered")
-    throw Error("Please switch to Registered User demo mode to shop.");
   const p = catalog.find((p) => p.id === id);
   const current = state.cart.find((c) => c.id === id)?.quantity || 0;
   if (

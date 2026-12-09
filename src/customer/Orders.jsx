@@ -2,6 +2,7 @@ import { useParams } from "react-router-dom";
 import Button from "../components/GlassButton.jsx";
 import { stages, money } from "./data.js";
 import { Heading, Empty, Address } from "./shared.jsx";
+import { reviewableItems } from "./reviewService.js";
 export function OrderList({ state, active = false }) {
   const list = state.orders.filter((o) => !active || o.status !== "Delivered");
   return (
@@ -27,7 +28,12 @@ export function OrderList({ state, active = false }) {
             <b>
               {money(o.total)} · {o.payment}
             </b>
-            <Button to={`/customer/order/${o.id}`}>View & Track Order</Button>
+            <div className="cu-actions">
+              {o.status === "Delivered" && (
+                <Button to="/customer/reviews">Rate &amp; review</Button>
+              )}
+              <Button to={`/customer/order/${o.id}`}>View & Track Order</Button>
+            </div>
           </div>
         </section>
       ))}
@@ -91,6 +97,22 @@ export function OrderDetails({ state, success = false }) {
                 </p>
               </div>
               <b>{money(p.price * p.quantity)}</b>
+              {o.status === "Delivered" &&
+                (() => {
+                  const line = reviewableItems(state).find(
+                    (i) => i.order.id === o.id && String(i.product.id) === String(p.id),
+                  );
+                  return line?.review ? (
+                    <Button to="/customer/reviews">Your review ✓</Button>
+                  ) : (
+                    <Button
+                      variant="solid"
+                      to={`/customer/reviews?order=${encodeURIComponent(o.id)}&product=${encodeURIComponent(p.id)}`}
+                    >
+                      Rate &amp; review
+                    </Button>
+                  );
+                })()}
             </div>
           ))}
         </section>

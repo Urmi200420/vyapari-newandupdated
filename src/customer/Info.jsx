@@ -26,7 +26,7 @@ export function Info({ page, notify }) {
           [
             [
               "Can I shop as a guest?",
-              "You can browse everything. Switch to Registered User demo mode to add products and place a sample order.",
+              "You can browse the homepage without an account. Log in or sign up to add products to your cart and place an order.",
             ],
             [
               "How do I pay?",

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { isCustomerSession } from "../api/session.js";
 import Sidebar from "../components/Sidebar.jsx";
 import GlassButton from "../components/GlassButton.jsx";
 import ProductCard from "../components/ProductCard.jsx";
@@ -31,8 +32,11 @@ export default function Home() {
     catalogLoading,
     catalogError,
     refreshCatalog,
+    requestLogin,
   } = useCustomer();
-  const cartCount = state.mode === "registered" ? state.cart.reduce((sum, line) => sum + line.quantity, 0) : 0;
+  const navigate = useNavigate();
+  const cartCount = state.cart.reduce((sum, line) => sum + line.quantity, 0);
+  const openCart = () => (isCustomerSession() ? navigate("/customer/cart") : requestLogin("/customer/cart"));
   const [active, setActive] = useState("all");
   const [sellerFilter, setSellerFilter] = useState("all");
   const [query, setQuery] = useState("");
@@ -130,7 +134,7 @@ export default function Home() {
             }}
           />
           <nav className="top-links">
-            <GlassButton to="/customer/cart" aria-label={`Cart (${cartCount})`}>Cart ({cartCount})</GlassButton>
+            <GlassButton onClick={openCart} aria-label={`Cart (${cartCount})`}>Cart ({cartCount})</GlassButton>
             <Link to="/seller" className="text-link">
               Sell on Vyapari
             </Link>

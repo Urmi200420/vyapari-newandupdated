@@ -28,7 +28,7 @@ const seller = (
   </RequireRole>
 );
 const customer = (
-  <RequireRole role="customer" to="/login">
+  <RequireRole role="customer" to="/login" strict returnTo>
     <Customer />
   </RequireRole>
 );

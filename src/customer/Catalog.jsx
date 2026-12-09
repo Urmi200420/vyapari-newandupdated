@@ -9,6 +9,8 @@ import {
 } from "./data.js";
 import { Heading, Empty, ProductCard, ProductImage } from "./shared.jsx";
 import { filterProducts } from "./filters.js";
+import { useCustomer } from "./CustomerContext.jsx";
+import { reviewableItems, reviewsForProduct } from "./reviewService.js";
 
 export function Shop({
   add,
@@ -169,6 +171,7 @@ export function ProductDetails({
   catalogLoading = false,
 }) {
   const { id } = useParams();
+  const { state } = useCustomer();
   const p = products.find((p) => String(p.id) === String(id));
   const [quantity, setQuantity] = useState(1);
   const navigate = useNavigate();
@@ -190,7 +193,18 @@ export function ProductDetails({
     location: p.sellerCity || matchedSeller?.location || "India",
     rating: matchedSeller?.rating ?? 4.8,
   };
-  const reviews = Array.isArray(p.reviews) ? p.reviews : [];
+  const posted = reviewsForProduct(state, p.id).map((r) => ({
+    name: r.customer,
+    rating: r.rating,
+    date: r.createdAt.slice(0, 10),
+    comment: r.comment,
+    key: r.id,
+    verified: true,
+  }));
+  const reviews = [...posted, ...(Array.isArray(p.reviews) ? p.reviews : [])];
+  const toReview = reviewableItems(state).find(
+    (i) => String(i.product.id) === String(p.id) && !i.review,
+  );
   const specs = p.specifications || {
     Seller: seller.name,
     Category: categories.find((c) => c.id === p.category)?.label || p.category,
@@ -260,14 +274,25 @@ export function ProductDetails({
           </dl>
         </section>
         <section className="cu-panel">
-          <h2>Customer reviews</h2>
+          <div className="cu-between">
+            <h2>Customer reviews</h2>
+            {toReview && (
+              <Button
+                variant="solid"
+                to={`/customer/reviews?order=${encodeURIComponent(toReview.order.id)}&product=${encodeURIComponent(p.id)}`}
+              >
+                Write a review
+              </Button>
+            )}
+          </div>
           {reviews.length === 0 ? (
             <p className="cu-muted">No customer reviews yet for this listing.</p>
           ) : (
             reviews.map((r) => (
-              <article className="cu-review" key={r.name}>
+              <article className="cu-review" key={r.key || r.name}>
                 <b>
                   {r.name} · {"★".repeat(r.rating)}
+                  {r.verified && <span className="cu-muted"> · Verified purchase</span>}
                 </b>
                 <time dateTime={r.date}>{r.date}</time>
                 <p>{r.comment}</p>

@@ -7,7 +7,9 @@ import {
   useRef,
   useState,
 } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import Button from "../components/GlassButton.jsx";
+import { isCustomerSession } from "../api/session.js";
 import {
   extractSellers,
   fetchPublicCatalog,
@@ -18,13 +20,17 @@ import { REAL as REAL_ORDERS, fetchMyOrders, applyServerOrders } from "../api/or
 import "./customer.css";
 
 const CustomerContext = createContext(null);
+const sessionMode = () => (isCustomerSession() ? "registered" : "guest");
 
 export function CustomerProvider({ children }) {
-  const [state, setState] = useState(loadState);
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const [state, setState] = useState(() => ({ ...loadState(), mode: sessionMode() }));
   const current = useRef(state);
   const [storageError, setStorageError] = useState(false);
   const [toast, notify] = useState("");
-  const [prompt, setPrompt] = useState(false);
+  const [prompt, setPrompt] = useState(null); // null = closed, otherwise the page to open after login
+  const requestLogin = useCallback((next = "/customer") => setPrompt(next), []);
 
   const [products, setProducts] = useState([]);
   const [catalogLoading, setCatalogLoading] = useState(true);
@@ -57,8 +63,10 @@ export function CustomerProvider({ children }) {
 
   // Commit once outside React's state updater, including in StrictMode.
   const update = useCallback((change, options = {}) => {
-    const next =
-      typeof change === "function" ? change(current.current) : change;
+    const next = {
+      ...(typeof change === "function" ? change(current.current) : change),
+      mode: sessionMode(),
+    };
     try {
       localStorage.setItem(storageKey, JSON.stringify(next));
       window.dispatchEvent(new Event("vyapari-customer-state"));
@@ -75,19 +83,41 @@ export function CustomerProvider({ children }) {
     return next;
   }, []);
 
+  // login / logout changes the mode (also when it happens in another tab)
+  const syncMode = useCallback(() => {
+    const mode = sessionMode();
+    if (current.current.mode !== mode) {
+      current.current = { ...current.current, mode };
+      setState(current.current);
+    }
+  }, []);
+  useEffect(syncMode, [pathname, syncMode]);
+  useEffect(() => {
+    const onRole = (event) => {
+      if (event.key === "vyapari_role" || event.key === null) syncMode();
+    };
+    window.addEventListener("storage", onRole);
+    window.addEventListener("focus", syncMode);
+    return () => {
+      window.removeEventListener("storage", onRole);
+      window.removeEventListener("focus", syncMode);
+    };
+  }, [syncMode]);
+
   useEffect(() => {
     const sync = (event) => {
       if (event.key !== storageKey || event.storageArea !== localStorage)
         return;
-      const next =
+      const parsed =
         event.newValue === null ? loadState() : parseState(event.newValue);
-      if (next) {
+      if (parsed) {
+        const next = { ...parsed, mode: sessionMode() };
         current.current = next;
         setState(next);
       }
     };
     const localSync = () => {
-      const next = loadState();
+      const next = { ...loadState(), mode: sessionMode() };
       current.current = next;
       setState(next);
     };
@@ -131,10 +161,6 @@ export function CustomerProvider({ children }) {
 
   const add = useCallback(
     (id, amount = 1) => {
-      if (current.current.mode !== "registered") {
-        setPrompt(true);
-        return false;
-      }
       try {
         update((s) => addItem(s, id, amount, catalogRef.current));
         notify("Added to your cart.");
@@ -155,7 +181,8 @@ export function CustomerProvider({ children }) {
         add,
         notify,
         storageError,
-        requestDemo: () => setPrompt(true),
+        requestLogin,
+        requestDemo: () => requestLogin("/customer"),
         products,
         sellers,
         catalogLoading,
@@ -173,12 +200,12 @@ export function CustomerProvider({ children }) {
         </div>
       )}
       {prompt && (
-        <DemoModal
-          close={() => setPrompt(false)}
-          enter={() => {
-            update((s) => ({ ...s, mode: "registered" }));
-            setPrompt(false);
-            notify("Registered User demo enabled. You can now shop.");
+        <LoginPrompt
+          close={() => setPrompt(null)}
+          login={() => {
+            const next = prompt;
+            setPrompt(null);
+            navigate(`/login?next=${encodeURIComponent(next)}`);
           }}
         />
       )}
@@ -193,7 +220,7 @@ export function useCustomer() {
   return context;
 }
 
-function DemoModal({ close, enter }) {
+function LoginPrompt({ close, login }) {
   const ref = useRef(null);
   useEffect(() => {
     const before = document.activeElement;
@@ -217,13 +244,14 @@ function DemoModal({ close, enter }) {
         ×
       </button>
       <p className="eyebrow">Welcome to Vyapari</p>
-      <h2>Try the customer experience.</h2>
+      <h2>Log in to continue.</h2>
       <p>
-        Guests can browse. Continue as a registered demo customer to add to your
-        cart, checkout and track sample orders. No credentials are needed.
+        You can browse and fill your cart without an account. To open your
+        cart, check out and track orders, please log in or create a free
+        account.
       </p>
-      <Button variant="solid" onClick={enter}>
-        Continue as demo customer
+      <Button variant="solid" onClick={login}>
+        Log in / Sign up
       </Button>
       <Button onClick={close}>Keep browsing</Button>
     </dialog>

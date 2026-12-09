@@ -27,3 +27,35 @@ test('image file rules reject unsupported, empty, oversized and excessive attach
 test('complaints survive cart changes and checkout without changing their status or responses', () => {
  let s=freshState(); s=createComplaint(s,input(s)).state; s=addItem(s,2); s=placeOrder(s,s.addresses[0].id).state; assert.equal(s.complaints.length,1); assert.equal(s.complaints[0].status,'Submitted'); assert.deepEqual(s.complaints[0].responses,[]);
 });
+import { createReview, deleteReview, reviewableItems, reviewsForProduct } from '../src/customer/reviewService.js';
+const delivered = (s) => s.orders.find((o) => o.status === 'Delivered');
+const rin = (s, extra = {}) => { const o = delivered(s); return { requestId: 'rv-1', orderId: o.id, productId: o.items[0].id, rating: 5, comment: 'Excellent quality and arrived on time.', ...extra }; };
+test('reviews can only be written for delivered products, once, with a valid rating and text', () => {
+  const s = freshState();
+  const { state, review } = createReview(s, rin(s));
+  assert.ok(review.id.startsWith('REV-')); assert.equal(review.customerId, s.customerId); assert.equal(review.rating, 5); assert.equal(review.itemName, delivered(s).items[0].name); assert.equal(state.reviews.length, 1);
+  assert.equal(createReview(state, rin(s)).state.reviews.length, 1); // same submission twice
+  assert.throws(() => createReview(state, rin(s, { requestId: 'rv-2' })), /already reviewed/); // second review for same line
+  const pending = s.orders.find((o) => o.status !== 'Delivered');
+  assert.throws(() => createReview(s, rin(s, { orderId: pending.id, productId: pending.items[0].id })), /delivered/);
+  for (const extra of [{ rating: 0 }, { rating: 6 }, { rating: 2.5 }, { comment: 'short' }, { comment: 'x'.repeat(1001) }, { orderId: 'nope' }, { productId: 999999 }, { requestId: '' }]) assert.throws(() => createReview(s, rin(s, extra)));
+  assert.throws(() => createReview({ ...s, mode: 'guest' }, rin(s)));
+});
+test('reviews are listed per product, flagged in reviewableItems, deletable, and survive old saved state', () => {
+  const s = freshState(); const { state, review } = createReview(s, rin(s));
+  assert.equal(reviewsForProduct(state, review.itemId).length, 1);
+  assert.ok(reviewableItems(state).find((i) => i.review?.id === review.id));
+  assert.equal(deleteReview(state, review.id).reviews.length, 0); assert.throws(() => deleteReview(state, 'REV-none'));
+  const legacy = freshState(); delete legacy.reviews; assert.deepEqual(parseState(JSON.stringify(legacy)).reviews, []);
+});
+import { safeNext } from '../src/api/session.js';
+test('login return path only accepts pages inside the customer area', () => {
+  assert.equal(safeNext('/customer/cart'), '/customer/cart');
+  assert.equal(safeNext('/customer/product/3?x=1'), '/customer/product/3?x=1');
+  for (const bad of ['https://evil.example', '//evil.example', '/admin', '/customer\\evil', '', null, undefined, 42]) assert.equal(safeNext(bad), null);
+});
+test('guests can fill a browser cart, but checkout, complaints and reviews still need a login', () => {
+  const guest = { ...freshState(), mode: 'guest' };
+  const s = addItem(guest, 1, 2); assert.deepEqual(s.cart, [{ id: 1, quantity: 2 }]);
+  assert.throws(() => placeOrder(s, s.addresses[0].id));
+});

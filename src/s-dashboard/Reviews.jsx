@@ -1,12 +1,39 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { storageKey, parseState } from "../customer/store.js";
 import { getReviews } from "../api";
 import GlassButton from "../components/GlassButton.jsx";
 import { useAsync, Loading, ErrorNote, Stars, fmtDate } from "./parts.jsx";
 
 const PAGE = 8;
 
+// Reviews written by customers in the customer dashboard (same browser storage as complaints).
+function loadCustomerReviews() {
+  try {
+    return parseState(localStorage.getItem(storageKey) || "")?.reviews || [];
+  } catch {
+    return [];
+  }
+}
+
 export default function Reviews() {
-  const { data, error, reload } = useAsync(getReviews);
+  const { data: base, error, reload } = useAsync(getReviews);
+  const [fromCustomers, setFromCustomers] = useState(loadCustomerReviews);
+  useEffect(() => {
+    const refresh = () => setFromCustomers(loadCustomerReviews());
+    window.addEventListener("storage", refresh);
+    window.addEventListener("vyapari-customer-state", refresh);
+    return () => {
+      window.removeEventListener("storage", refresh);
+      window.removeEventListener("vyapari-customer-state", refresh);
+    };
+  }, []);
+  const data = useMemo(
+    () =>
+      base
+        ? [...fromCustomers, ...base].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
+        : null,
+    [base, fromCustomers],
+  );
   const [product, setProduct] = useState("all");
   const [stars, setStars] = useState("all");
   const [shown, setShown] = useState(PAGE);
